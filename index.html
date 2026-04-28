@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CafeteriaFlow Pro - Self Service & KDS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; transition: background 0.3s ease; }
+        .kitchen-mode { background-color: #0f172a; }
+        .scroll-hide::-webkit-scrollbar { display: none; }
+        .menu-card:active { transform: scale(0.95); }
+        .order-ready-anim { animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+        .modal-overlay { background-color: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 px-6 py-3 flex justify-between items-center sticky top-0 z-50 shadow-sm">
+        <div class="flex items-center gap-2">
+            <div class="bg-blue-600 p-2 rounded-lg">
+                <i class="fas fa-utensils text-white"></i>
+            </div>
+            <h1 class="text-xl font-bold text-slate-800">Cafeteria<span class="text-blue-600">Flow</span></h1>
+        </div>
+        
+        <div class="flex items-center gap-2 md:gap-3">
+            <button onclick="toggleView('customer')" id="btn-cust" class="px-3 md:px-4 py-2 rounded-full text-[10px] md:text-xs font-bold transition-all bg-blue-600 text-white shadow-lg">
+                <i class="fas fa-desktop mr-1"></i> KIOSK
+            </button>
+            <button onclick="toggleView('status')" id="btn-stat" class="px-3 md:px-4 py-2 rounded-full text-[10px] md:text-xs font-bold transition-all bg-slate-100 text-slate-600">
+                <i class="fas fa-broadcast-tower mr-1"></i> STATUS
+            </button>
+            <button onclick="toggleView('kitchen')" id="btn-kit" class="px-3 md:px-4 py-2 rounded-full text-[10px] md:text-xs font-bold transition-all bg-slate-100 text-slate-600">
+                <i class="fas fa-fire mr-1"></i> KITCHEN
+            </button>
+        </div>
+    </header>
+
+    <!-- CUSTOMER VIEW -->
+    <main id="customer-view" class="max-w-7xl mx-auto p-4 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- Left: Menu Selection -->
+        <div class="lg:col-span-8 space-y-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <h2 class="text-2xl font-bold text-slate-800">Explore Menu</h2>
+                <div class="relative flex-grow max-w-md">
+                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input type="text" id="menuSearch" oninput="renderMenu()" placeholder="Search items..." class="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+            </div>
+
+            <!-- Categories -->
+            <div class="flex gap-3 overflow-x-auto pb-2 scroll-hide" id="category-filters">
+                <button onclick="filterCategory('All')" class="cat-btn px-6 py-2 rounded-full text-sm font-bold bg-blue-600 text-white shadow-md">All</button>
+                <button onclick="filterCategory('Food')" class="cat-btn px-6 py-2 rounded-full text-sm font-bold bg-white text-slate-600 hover:bg-slate-50 border border-slate-100">Food</button>
+                <button onclick="filterCategory('Drinks')" class="cat-btn px-6 py-2 rounded-full text-sm font-bold bg-white text-slate-600 hover:bg-slate-50 border border-slate-100">Drinks</button>
+                <button onclick="filterCategory('Snacks')" class="cat-btn px-6 py-2 rounded-full text-sm font-bold bg-white text-slate-600 hover:bg-slate-50 border border-slate-100">Snacks</button>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4" id="menu-grid">
+                <!-- Menu Items Injected via JS -->
+            </div>
+        </div>
+
+        <!-- Right: Cart & Checkout -->
+        <div class="lg:col-span-4">
+            <div class="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden sticky top-24">
+                <div class="p-6 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                    <h3 class="font-bold text-slate-700">Your Tray</h3>
+                    <button onclick="clearCart()" class="text-[10px] font-bold text-red-500 hover:underline">CLEAR ALL</button>
+                </div>
+                
+                <div id="cart-items" class="p-6 space-y-4 max-h-[400px] overflow-y-auto scroll-hide">
+                    <!-- Cart items -->
+                </div>
+
+                <div class="p-6 bg-slate-50 border-t border-slate-200 space-y-4">
+                    <div class="flex justify-between items-center text-lg font-bold text-slate-800">
+                        <span>Total</span>
+                        <span id="cart-total">$0.00</span>
+                    </div>
+                    <button onclick="openPaymentModal()" id="btn-checkout" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-2xl font-bold text-lg shadow-lg shadow-blue-200 transition-all active:scale-95 disabled:opacity-50">
+                        Proceed to Payment
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- STATUS BOARD VIEW -->
+    <main id="status-view" class="hidden max-w-5xl mx-auto p-8 space-y-12">
+        <div class="text-center space-y-2">
+            <h2 class="text-4xl font-black text-slate-800">Order Status Board</h2>
+            <p class="text-slate-500">Please watch for your ticket number</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
+            <!-- Preparing Column -->
+            <div class="space-y-6">
+                <div class="flex items-center justify-between border-b-4 border-orange-500 pb-2">
+                    <h3 class="text-2xl font-black text-orange-500">PREPARING</h3>
+                    <i class="fas fa-fire-alt text-orange-500 animate-bounce"></i>
+                </div>
+                <div id="status-preparing" class="grid grid-cols-2 gap-4">
+                    <!-- Numbers -->
+                </div>
+            </div>
+
+            <!-- Ready Column -->
+            <div class="space-y-6">
+                <div class="flex items-center justify-between border-b-4 border-green-500 pb-2">
+                    <h3 class="text-2xl font-black text-green-500">READY FOR PICKUP</h3>
+                    <i class="fas fa-bell text-green-500"></i>
+                </div>
+                <div id="status-ready" class="grid grid-cols-2 gap-4">
+                    <!-- Numbers -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- KITCHEN VIEW -->
+    <main id="kitchen-view" class="hidden max-w-[1600px] mx-auto p-6 space-y-6">
+        <div class="flex justify-between items-center text-white">
+            <div>
+                <h2 class="text-3xl font-black">KITCHEN SYSTEM</h2>
+                <p class="text-slate-400 text-sm">Managing active orders and inventory</p>
+            </div>
+            <div class="flex gap-4">
+                <div class="bg-slate-800 p-4 rounded-2xl border border-slate-700">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase">Total Revenue</p>
+                    <p class="text-xl font-bold text-green-400" id="kit-revenue">$0.00</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-2xl border border-slate-700">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase">Active Orders</p>
+                    <p class="text-xl font-bold text-orange-400" id="kit-pending-count">0</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="kitchen-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Kitchen tickets -->
+        </div>
+    </main>
+
+    <!-- PAYMENT MODAL -->
+    <div id="payment-modal" class="hidden fixed inset-0 z-[100] modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div class="p-6 bg-slate-900 text-white flex justify-between items-center">
+                <h3 class="text-xl font-bold">Secure Checkout</h3>
+                <button onclick="closePaymentModal()" class="text-slate-400 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-8 space-y-6">
+                <div class="text-center">
+                    <p class="text-slate-400 text-sm uppercase font-bold tracking-widest">Payable Total</p>
+                    <h2 id="modal-pay-amount" class="text-4xl font-black text-slate-800">$0.00</h2>
+                </div>
+                
+                <div class="space-y-4">
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Card Holder</label>
+                        <input type="text" id="cardName" placeholder="KOROBI ZAMAN" class="w-full bg-transparent border-none focus:ring-0 text-slate-800 font-bold placeholder:text-slate-300 uppercase">
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Card Number</label>
+                        <div class="flex items-center gap-3">
+                            <i class="fab fa-cc-mastercard text-slate-400"></i>
+                            <input type="text" id="cardNumber" placeholder="5544 2211 3344 5566" class="w-full bg-transparent border-none focus:ring-0 text-slate-800 font-mono font-bold placeholder:text-slate-300">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="payment-status" class="hidden text-center text-blue-600 font-bold text-sm animate-pulse">
+                    <i class="fas fa-lock mr-2"></i> Verifying Transaction...
+                </div>
+
+                <button onclick="processPayment()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-2xl shadow-lg transition-all active:scale-95">
+                    Confirm & Pay
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SUCCESS RECEIPT MODAL -->
+    <div id="receipt-modal" class="hidden fixed inset-0 z-[110] modal-overlay flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl p-8 text-center space-y-6">
+            <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto text-3xl">
+                <i class="fas fa-check"></i>
+            </div>
+            <div>
+                <h3 class="text-2xl font-black text-slate-800">Paid & Confirmed!</h3>
+                <p class="text-slate-400">Your ticket is now in the kitchen queue.</p>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-6 border-2 border-dashed border-slate-200">
+                <p class="text-xs font-bold text-slate-400 uppercase">Order ID</p>
+                <h1 id="receipt-id" class="text-6xl font-black text-blue-600 mt-2">101</h1>
+            </div>
+            <p class="text-xs text-slate-400 italic">Please take a seat and check the Status Board.</p>
+            <button onclick="closeReceiptModal()" class="w-full bg-slate-800 text-white font-bold py-4 rounded-2xl hover:bg-slate-900 transition-all">
+                Close
+            </button>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full text-sm font-bold shadow-2xl opacity-0 transition-opacity pointer-events-none z-[200]">
+        Action Successful
+    </div>
+
+    <audio id="chime" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3"></audio>
+
+    <script>
+        const MENU = [
+            { id: 1, name: 'Classic Burger', price: 8.50, icon: 'fa-hamburger', color: 'bg-orange-100 text-orange-600', cat: 'Food', stock: 15 },
+            { id: 2, name: 'Margherita Pizza', price: 12.00, icon: 'fa-pizza-slice', color: 'bg-red-100 text-red-600', cat: 'Food', stock: 8 },
+            { id: 3, name: 'Garden Salad', price: 7.25, icon: 'fa-leaf', color: 'bg-green-100 text-green-600', cat: 'Food', stock: 12 },
+            { id: 4, name: 'Cappuccino', price: 4.50, icon: 'fa-coffee', color: 'bg-brown-100 text-yellow-800', cat: 'Drinks', stock: 20 },
+            { id: 5, name: 'French Fries', price: 3.50, icon: 'fa-fries', color: 'bg-yellow-100 text-yellow-600', cat: 'Snacks', stock: 25 },
+            { id: 6, name: 'Iced Tea', price: 2.75, icon: 'fa-glass-whiskey', color: 'bg-blue-100 text-blue-600', cat: 'Drinks', stock: 30 }
+        ];
+
+        let cart = [];
+        let orders = []; 
+        let orderCounter = 101;
+        let currentCategory = 'All';
+        let totalRevenue = 0;
+
+        // --- CORE NAVIGATION ---
+
+        function toggleView(view) {
+            const views = {
+                customer: document.getElementById('customer-view'),
+                status: document.getElementById('status-view'),
+                kitchen: document.getElementById('kitchen-view')
+            };
+            const btns = {
+                customer: document.getElementById('btn-cust'),
+                status: document.getElementById('btn-stat'),
+                kitchen: document.getElementById('btn-kit')
+            };
+
+            Object.keys(views).forEach(k => {
+                views[k].classList.add('hidden');
+                btns[k].className = "px-4 py-2 rounded-full text-xs font-bold transition-all bg-slate-100 text-slate-600";
+            });
+
+            views[view].classList.remove('hidden');
+            btns[view].className = "px-4 py-2 rounded-full text-xs font-bold transition-all bg-blue-600 text-white shadow-lg";
+
+            if (view === 'kitchen') {
+                document.body.classList.add('kitchen-mode');
+                renderKitchen();
+            } else {
+                document.body.classList.remove('kitchen-mode');
+                if (view === 'status') renderStatusBoard();
+            }
+        }
+
+        // --- CUSTOMER SIDE ---
+
+        function filterCategory(cat) {
+            currentCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                if (btn.innerText === cat) {
+                    btn.className = "cat-btn px-6 py-2 rounded-full text-sm font-bold bg-blue-600 text-white shadow-md";
+                } else {
+                    btn.className = "cat-btn px-6 py-2 rounded-full text-sm font-bold bg-white text-slate-600 hover:bg-slate-50 border border-slate-100";
+                }
+            });
+            renderMenu();
+        }
+
+        function renderMenu() {
+            const grid = document.getElementById('menu-grid');
+            const query = document.getElementById('menuSearch').value.toLowerCase();
+            
+            const filtered = MENU.filter(item => {
+                const matchCat = currentCategory === 'All' || item.cat === currentCategory;
+                const matchSearch = item.name.toLowerCase().includes(query);
+                return matchCat && matchSearch;
+            });
+
+            grid.innerHTML = filtered.map(item => {
+                const outOfStock = item.stock <= 0;
+                return `
+                <div onclick="${outOfStock ? '' : `addToCart(${item.id})`}" 
+                     class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm transition-all ${outOfStock ? 'opacity-50 grayscale cursor-not-allowed' : 'hover:shadow-md cursor-pointer menu-card'} text-center group">
+                    <div class="relative w-16 h-16 ${item.color} rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform">
+                        <i class="fas ${item.icon} text-2xl"></i>
+                        ${outOfStock ? `<span class="absolute -top-2 -right-2 bg-red-500 text-white text-[8px] font-black px-2 py-1 rounded-full uppercase">SOLD OUT</span>` : ''}
+                    </div>
+                    <h4 class="font-bold text-slate-800">${item.name}</h4>
+                    <div class="flex justify-between items-center mt-2 px-2">
+                        <p class="text-blue-600 font-bold">$${item.price.toFixed(2)}</p>
+                        <p class="text-[10px] text-slate-400 font-bold">${item.stock} left</p>
+                    </div>
+                </div>
+            `}).join('');
+        }
+
+        function addToCart(itemId) {
+            const item = MENU.find(m => m.id === itemId);
+            if (item.stock > 0) {
+                cart.push({...item, cartId: Date.now()});
+                item.stock--; // Deduct temporary stock
+                updateCartUI();
+                renderMenu();
+            }
+        }
+
+        function removeFromCart(cartId) {
+            const itemInCart = cart.find(c => c.cartId === cartId);
+            const originalItem = MENU.find(m => m.id === itemInCart.id);
+            originalItem.stock++; // Restore stock
+            cart = cart.filter(c => c.cartId !== cartId);
+            updateCartUI();
+            renderMenu();
+        }
+
+        function clearCart() {
+            cart.forEach(c => {
+                const original = MENU.find(m => m.id === c.id);
+                original.stock++;
+            });
+            cart = [];
+            updateCartUI();
+            renderMenu();
+        }
+
+        function updateCartUI() {
+            const list = document.getElementById('cart-items');
+            const totalEl = document.getElementById('cart-total');
+            const countEl = document.getElementById('cart-count');
+            const checkoutBtn = document.getElementById('btn-checkout');
+
+            if (cart.length === 0) {
+                list.innerHTML = `<div class="text-center py-10 text-slate-400"><i class="fas fa-shopping-basket text-4xl mb-2 opacity-20"></i><p class="text-sm">Tray is empty</p></div>`;
+                checkoutBtn.disabled = true;
+            } else {
+                checkoutBtn.disabled = false;
+                list.innerHTML = cart.map(item => `
+                    <div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 ${item.color} rounded flex items-center justify-center">
+                                <i class="fas ${item.icon} text-xs"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-slate-800">${item.name}</p>
+                                <p class="text-xs text-slate-500">$${item.price.toFixed(2)}</p>
+                            </div>
+                        </div>
+                        <button onclick="removeFromCart(${item.cartId})" class="text-slate-300 hover:text-red-500"><i class="fas fa-trash-alt text-xs"></i></button>
+                    </div>
+                `).join('');
+            }
+
+            const total = cart.reduce((sum, item) => sum + item.price, 0);
+            totalEl.innerText = `$${total.toFixed(2)}`;
+            countEl.innerText = `${cart.length} Items`;
+        }
+
+        // --- PAYMENT & ORDER FLOW ---
+
+        function openPaymentModal() {
+            const total = cart.reduce((sum, item) => sum + item.price, 0);
+            document.getElementById('modal-pay-amount').innerText = `$${total.toFixed(2)}`;
+            document.getElementById('payment-modal').classList.remove('hidden');
+        }
+
+        function closePaymentModal() {
+            document.getElementById('payment-modal').classList.add('hidden');
+            document.getElementById('payment-status').classList.add('hidden');
+        }
+
+        function processPayment() {
+            const status = document.getElementById('payment-status');
+            const name = document.getElementById('cardName').value;
+            const number = document.getElementById('cardNumber').value;
+
+            if (!name || !number) {
+                showToast("Enter payment details!");
+                return;
+            }
+
+            status.classList.remove('hidden');
+            setTimeout(() => {
+                status.classList.add('hidden');
+                closePaymentModal();
+                placeOrder();
+            }, 1500);
+        }
+
+        function placeOrder() {
+            const total = cart.reduce((sum, item) => sum + item.price, 0);
+            totalRevenue += total;
+
+            const newOrder = {
+                id: orderCounter++,
+                items: [...cart],
+                status: 'pending',
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+
+            orders.push(newOrder);
+            cart = [];
+            updateCartUI();
+            
+            document.getElementById('receipt-id').innerText = newOrder.id;
+            document.getElementById('receipt-modal').classList.remove('hidden');
+            document.getElementById('chime').play();
+            
+            document.getElementById('cardName').value = "";
+            document.getElementById('cardNumber').value = "";
+        }
+
+        function closeReceiptModal() {
+            document.getElementById('receipt-modal').classList.add('hidden');
+        }
+
+        // --- KITCHEN SIDE ---
+
+        function renderKitchen() {
+            const grid = document.getElementById('kitchen-grid');
+            const pendingCount = document.getElementById('kit-pending-count');
+            const revenueEl = document.getElementById('kit-revenue');
+            
+            const activeOrders = orders.filter(o => o.status !== 'completed');
+            pendingCount.innerText = activeOrders.length;
+            revenueEl.innerText = `$${totalRevenue.toFixed(2)}`;
+
+            if (activeOrders.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-20 text-slate-500 border-2 border-dashed border-slate-800 rounded-3xl">Ready for orders...</div>`;
+                return;
+            }
+
+            grid.innerHTML = activeOrders.map(order => `
+                <div class="bg-slate-800 rounded-3xl border ${order.status === 'cooking' ? 'border-orange-500 shadow-orange-500/10' : 'border-slate-700'} overflow-hidden flex flex-col shadow-2xl transition-all">
+                    <div class="p-4 ${order.status === 'cooking' ? 'bg-orange-500/10' : 'bg-slate-700/50'} flex justify-between items-center">
+                        <span class="font-black text-white text-2xl">#${order.id}</span>
+                        <div class="flex flex-col items-end">
+                            <span class="bg-green-500/20 text-green-400 text-[8px] font-black px-2 py-0.5 rounded uppercase mb-1">PAID</span>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">${order.time}</span>
+                        </div>
+                    </div>
+                    <div class="p-5 flex-grow space-y-3">
+                        ${order.items.map(item => `
+                            <div class="flex items-center justify-between text-slate-200">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
+                                    <span class="text-sm font-medium">${item.name}</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="p-4 bg-slate-900 flex gap-2">
+                        ${order.status === 'pending' ? 
+                            `<button onclick="updateStatus(${order.id}, 'cooking')" class="w-full bg-orange-600 hover:bg-orange-500 text-white font-bold py-3 rounded-xl transition-all">START PREP</button>` :
+                            `<button onclick="updateStatus(${order.id}, 'ready')" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl transition-all">READY FOR PICKUP</button>`
+                        }
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateStatus(orderId, status) {
+            const order = orders.find(o => o.id === orderId);
+            if (order) {
+                order.status = status;
+                if (status === 'ready') {
+                    showToast(`Ticket #${orderId} marked as Ready!`);
+                    document.getElementById('chime').play();
+                }
+                renderKitchen();
+            }
+        }
+
+        // --- STATUS BOARD ---
+
+        function renderStatusBoard() {
+            const preparingEl = document.getElementById('status-preparing');
+            const readyEl = document.getElementById('status-ready');
+
+            const preparing = orders.filter(o => o.status === 'pending' || o.status === 'cooking');
+            const ready = orders.filter(o => o.status === 'ready');
+
+            preparingEl.innerHTML = preparing.length ? preparing.map(o => `
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 text-center">
+                    <h4 class="text-3xl font-black text-slate-700">${o.id}</h4>
+                    <p class="text-[10px] font-bold text-orange-500 uppercase mt-1">${o.status === 'cooking' ? 'Cooking' : 'In Queue'}</p>
+                </div>
+            `).join('') : '<p class="col-span-full text-slate-300 italic text-center py-4">No orders currently prepping</p>';
+
+            readyEl.innerHTML = ready.length ? ready.map(o => `
+                <div class="bg-green-500 p-6 rounded-2xl shadow-lg border border-green-400 text-center order-ready-anim cursor-pointer" onclick="pickupOrder(${o.id})">
+                    <h4 class="text-3xl font-black text-white">${o.id}</h4>
+                    <p class="text-[10px] font-bold text-white uppercase mt-1">Ready!</p>
+                </div>
+            `).join('') : '<p class="col-span-full text-slate-300 italic text-center py-4">Waiting for ready tickets</p>';
+        }
+
+        function pickupOrder(id) {
+            const order = orders.find(o => o.id === id);
+            if (order) {
+                order.status = 'completed';
+                renderStatusBoard();
+                showToast(`Order #${id} picked up!`);
+            }
+        }
+
+        // --- UTILS ---
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.opacity = '1';
+            setTimeout(() => t.style.opacity = '0', 3000);
+        }
+
+        // Initialize
+        renderMenu();
+        updateCartUI();
+    </script>
+</body>
+</html>
